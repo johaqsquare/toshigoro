@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世代の今</title>
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--text:#222;--sub:#777;--accent:#2f6f62;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#151716;--card:#222624;--text:#eee;--sub:#aaa;--accent:#6fc2ae;color-scheme:dark}}
+body{margin:0 auto;max-width:480px;padding:16px;background:var(--bg);color:var(--text);font-family:sans-serif}
+h1{font-size:1.3rem}
+select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--accent);background:var(--card);color:var(--text)}
+nav{display:flex;gap:8px;margin:12px 0}
+nav button{flex:1}
+nav button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}
+.card{display:block;background:var(--card);border-radius:12px;padding:12px;margin-bottom:12px;text-decoration:none;color:inherit}
+.card img{width:100%;border-radius:8px}
+.card small,footer{color:var(--sub)}
+footer{font-size:.75rem}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<h1>世代の今</h1>
+<label>生まれた年 <select id="year"></select></label>
+<nav id="tabs"></nav>
+<p id="status"></p>
+<main id="list"></main>
+<button id="more">ほかの話を見る</button>
+<footer>
+  <p>動画はYouTube、記事は各サイトへのリンクです。年齢は見出しや紹介文の表記によるもので、正確とは限りません。</p>
+  <p><a href="https://www.youtube.com/t/terms">YouTube利用規約</a> ／ <a href="https://policies.google.com/privacy">Googleプライバシーポリシー</a></p>
+</footer>
+<script>
+const API_URL = 'ここにGASのウェブアプリURL';
+const DECADES = [20, 30, 40, 50];
+const $ = id => document.getElementById(id);
+const thisYear = new Date().getFullYear();
+let current = 30;
+let request = 0;
+
+function decadeOf(birthYear) {
+  const d = Math.floor((thisYear - birthYear) / 10) * 10;
+  return Math.min(50, Math.max(20, d));
+}
+
+for (let y = thisYear - 20; y >= thisYear - 59; y--) $('year').add(new Option(y + '年', y));
+let saved = null;
+try { saved = localStorage.getItem('birthYear'); } catch (e) {}
+$('year').value = saved || thisYear - 35;
+if (!$('year').value) $('year').value = thisYear - 35;
+
+DECADES.forEach(d => {
+  const b = document.createElement('button');
+  b.textContent = d + '代';
+  b.dataset.decade = d;
+  b.onclick = () => load(d);
+  $('tabs').appendChild(b);
+});
+
+$('year').onchange = () => {
+  try { localStorage.setItem('birthYear', $('year').value); } catch (e) {}
+  load(decadeOf(Number($('year').value)));
+};
+$('more').onclick = () => load(current);
+
+async function load(decade) {
+  current = decade;
+  const mine = ++request;
+  document.querySelectorAll('#tabs button').forEach(b =>
+    b.setAttribute('aria-pressed', Number(b.dataset.decade) === decade));
+  $('list').replaceChildren();
+  $('status').textContent = '読み込み中…';
+  try {
+    const res = await fetch(API_URL + '?decade=' + decade);
+    const data = await res.json();
+    if (mine !== request) return;
+    $('status').textContent = data.items.length ? '' : 'この世代はまだ集まっていません。';
+    data.items.forEach(addCard);
+  } catch (e) {
+    if (mine === request) $('status').textContent = '読み込めませんでした。';
+  }
+}
+
+function addCard(item) {
+  if (!/^https?:\/\//.test(item.url)) return;
+  const a = document.createElement('a');
+  a.className = 'card';
+  a.href = item.url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  if (item.source === 'youtube') {
+    const img = document.createElement('img');
+    img.src = 'https://i.ytimg.com/vi/' + encodeURIComponent(item.videoId) + '/mqdefault.jpg';
+    img.alt = '';
+    a.appendChild(img);
+  }
+  const title = document.createElement('p');
+  title.textContent = item.title;
+  const meta = document.createElement('small');
+  meta.textContent = item.age + '歳の話題 ・ ' + item.channel;
+  a.append(title, meta);
+  $('list').appendChild(a);
+}
+
+load(decadeOf(Number($('year').value)));
+</script>
+</body>
+</html>
