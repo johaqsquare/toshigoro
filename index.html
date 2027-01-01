@@ -39,13 +39,19 @@ dialog h2{margin-bottom:12px}
 .bar{height:14px;background:var(--red)}
 .note{font-size:.75rem;opacity:.75;margin:12px 0}
 .close{border:2px solid currentColor;padding:6px 18px}
+.lead{justify-content:flex-start;gap:8px}
+.who{font-family:"Shippori Mincho B1",serif;font-size:4.2rem;line-height:1}
+.who i{font-style:normal;font-size:1.2rem}
+.lead h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.lead>span:last-child{margin-top:auto}
+.quote{font-family:"Shippori Mincho B1",serif;font-size:1.25rem;line-height:1.7;margin:12px 0}
 </style>
 </head>
 <body>
 <main class="cover">
   <header><h1>世代の今</h1><small id="status">読み込み中</small></header>
   <nav id="tabs" aria-label="世代"></nav>
-  <button class="tile lead" data-open="voices"><small>同世代の誰かの話（無作為）</small><h2 id="lead">…</h2><span>ほかの声も見る</span><span class="big" id="num" aria-hidden="true"></span></button>
+  <button class="tile lead" data-open="voice"><span class="who" id="who"></span><h2 id="lead">…</h2><span>この声を読む</span></button>
   <button class="tile rank" data-open="acts"><small>今ハマっていること</small><h2 id="top">…</h2><span>順位と世代比較</span></button>
   <div class="side">
     <button class="tile" data-open="themes"><h2>話題の順位</h2></button>
@@ -55,9 +61,10 @@ dialog h2{margin-bottom:12px}
 </main>
 <dialog id="modal" aria-labelledby="mtitle"><h2 id="mtitle"></h2><div id="mbody"></div><form method="dialog"><button class="close">閉じる</button></form></dialog>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbzjkYk7oG7r4APRQX49iml3VPchFWw741ipkzW7I1XocPt6Ibk4EKFSQx7WFh0djFE4/exec';
+const API_URL = 'ここにGASのウェブアプリURL';
 let data = { voices: [], acts: [], ranking: [], digest: [] };
 let age = 30;
+let index = 0;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const link = (url, text) => /^https?:\/\//.test(url) ?
@@ -70,6 +77,12 @@ const bars = (rows, name) => rows.map(r =>
 const empty = '<p>まだ件数が足りません。</p>';
 
 const views = {
+  voice: () => {
+    const list = mine('voices');
+    const v = list[index % Math.max(1, list.length)];
+    return v ? [v.age + '歳の誰か', '<p class="quote">' + esc(v.title) + '</p><p>' + link(v.url, '元の文章を読む') +
+      '</p><p class="note">' + esc(v.site) + '</p><button class="close" id="next">別の声</button>'] : ['同世代の声', empty];
+  },
   voices: () => [age + '代の声', mine('voices').map(v =>
     '<p class="item">' + link(v.url, v.title) + '<br><small>' + esc(v.age) + '歳の表記 / ' + esc(v.site) + '</small></p>').join('') || empty],
   acts: () => {
@@ -96,9 +109,10 @@ const views = {
 };
 
 function render() {
-  $('num').textContent = age;
-  const voice = mine('voices')[0];
-  $('lead').textContent = voice ? voice.title : 'まだ声がありません';
+  const list = mine('voices');
+  const voice = list[index % Math.max(1, list.length)];
+  $('who').innerHTML = voice ? esc(voice.age) + '<i>歳の誰か</i>' : age + '<i>代</i>';
+  $('lead').textContent = voice ? '「' + voice.title + '」' : 'まだ声がありません';
   const act = sorted('acts')[0];
   $('top').textContent = act ? act.act : '集計中';
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.age == age));
@@ -108,15 +122,18 @@ function render() {
   const b = document.createElement('button');
   b.textContent = d + '代';
   b.dataset.age = d;
-  b.onclick = () => { age = d; render(); };
+  b.onclick = () => { age = d; index = 0; render(); };
   $('tabs').appendChild(b);
 });
-document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
-  const [title, body] = views[b.dataset.open]();
+function show(name) {
+  const [title, body] = views[name]();
   $('mtitle').textContent = title;
   $('mbody').innerHTML = body;
-  $('modal').showModal();
-});
+  if (!$('modal').open) $('modal').showModal();
+  const next = $('next');
+  if (next) next.onclick = () => { index++; render(); show('voice'); };
+}
+document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => show(b.dataset.open));
 $('modal').onclick = e => { if (e.target === $('modal')) $('modal').close(); };
 
 fetch(API_URL).then(r => r.json()).then(d => {
