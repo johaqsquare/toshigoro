@@ -11,8 +11,9 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{background:var(--paper);color:var(--ink);font-family:"Zen Kaku Gothic New",sans-serif}
-.cover{height:100dvh;min-height:560px;max-width:480px;margin:auto;padding:12px;display:grid;gap:8px;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1.5fr 1fr}
-h1,h2,.big{font-family:"Shippori Mincho B1",serif}
+.cover{height:100dvh;min-height:560px;max-width:480px;margin:auto;padding:12px;display:grid;gap:8px;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1.5fr 1fr auto}
+h1,h2,.foot{grid-column:1/-1;font-size:.75rem;text-decoration:underline}
+.big{font-family:"Shippori Mincho B1",serif}
 header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:end;border-bottom:4px solid var(--ink)}
 h1{font-size:2.6rem;line-height:1.2}
 nav{grid-column:1/-1;display:flex;gap:4px}
@@ -22,7 +23,8 @@ nav button{flex:1;padding:6px;border-bottom:3px solid transparent}
 nav button[aria-pressed=true]{border-color:var(--red);font-weight:700}
 .tile{text-align:left;padding:14px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;position:relative}
 .lead{grid-column:1/-1;background:var(--red);color:#fff}
-.lead h2{font-size:clamp(1.7rem,8vw,2.4rem);line-height:1.35;position:relative}
+.lead h2{font-size:clamp(1.3rem,6vw,1.9rem);line-height:1.35;position:relative}
+.foot{grid-column:1/-1;font-size:.75rem;text-decoration:underline}
 .big{position:absolute;right:-8px;bottom:-34px;font-size:11rem;line-height:1;opacity:.22}
 .rank{background:var(--yellow);color:#14213d;grid-row:4}
 .side{display:grid;gap:8px;grid-row:4}
@@ -32,6 +34,7 @@ nav button[aria-pressed=true]{border-color:var(--red);font-weight:700}
 dialog{width:min(92vw,440px);max-height:80dvh;margin:auto;border:0;border-top:8px solid var(--red);padding:20px;background:var(--paper);color:var(--ink)}
 dialog::backdrop{background:rgba(10,15,30,.65)}
 dialog h2{margin-bottom:12px}
+.item{margin:10px 0}.item a{color:inherit}
 .row{display:grid;grid-template-columns:6.5em 1fr 3em;gap:8px;align-items:center;margin:8px 0;font-size:.9rem}
 .bar{height:14px;background:var(--red)}
 .note{font-size:.75rem;opacity:.75;margin:12px 0}
@@ -40,93 +43,87 @@ dialog h2{margin-bottom:12px}
 </head>
 <body>
 <main class="cover">
-  <header><h1>世代の今</h1><small id="status">試作（数値は仮）</small></header>
+  <header><h1>世代の今</h1><small id="status">読み込み中</small></header>
   <nav id="tabs" aria-label="世代"></nav>
-  <button class="tile lead" data-open="talk"><small id="label"></small><h2 id="lead"></h2><span>くわしく見る</span><span class="big" id="num" aria-hidden="true"></span></button>
-  <button class="tile rank" data-open="rank"><small>趣味ランキング 1位</small><h2 id="top"></h2><span>順位を見る</span></button>
+  <button class="tile lead" data-open="voices"><small>同世代の誰かの話（無作為）</small><h2 id="lead">…</h2><span>ほかの声も見る</span><span class="big" id="num" aria-hidden="true"></span></button>
+  <button class="tile rank" data-open="acts"><small>今ハマっていること</small><h2 id="top">…</h2><span>順位と世代比較</span></button>
   <div class="side">
-    <button class="tile" data-open="compare"><h2>ほかの世代と比べる</h2></button>
-    <button class="tile" data-open="suggest"><h2 id="sub"></h2></button>
+    <button class="tile" data-open="themes"><h2>話題の順位</h2></button>
+    <button class="tile" data-open="suggest"><h2>今日のサジェスト</h2></button>
   </div>
+  <button class="foot" data-open="about">選び方と注意</button>
 </main>
 <dialog id="modal" aria-labelledby="mtitle"><h2 id="mtitle"></h2><div id="mbody"></div><form method="dialog"><button class="close">閉じる</button></form></dialog>
 <script>
-// すべて見た目確認用の仮データ
-const DATA = {
-  20:{hobby:[['音楽鑑賞',70],['動画鑑賞',66],['ゲーム',55],['旅行',38],['料理',24]],talk:['仕事を続けるか','一人暮らしのお金','休日の予定']},
-  30:{hobby:[['動画鑑賞',64],['音楽鑑賞',58],['旅行',40],['料理',31],['ゲーム',29]],talk:['働き方の見直し','住まい選び','自分の時間']},
-  40:{hobby:[['音楽鑑賞',55],['映画鑑賞',49],['読書',39],['旅行',37],['料理',30]],talk:['これからの仕事','体力づくり','家族との距離']},
-  50:{hobby:[['映画鑑賞',45],['読書',40],['園芸',34],['旅行',32],['散歩',28]],talk:['定年後の準備','健康の管理','学び直し']}
-};
 const API_URL = 'https://script.google.com/macros/s/AKfycbzjkYk7oG7r4APRQX49iml3VPchFWw741ipkzW7I1XocPt6Ibk4EKFSQx7WFh0djFE4/exec';
-let live = { ranking: [], digest: [] };
-const $ = id => document.getElementById(id);
-const ranked = () => live.ranking.filter(r => r.decade === age).sort((a, b) => b.count - a.count);
-const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let data = { voices: [], acts: [], ranking: [], digest: [] };
 let age = 30;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const link = (url, text) => /^https?:\/\//.test(url) ?
+  '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(text) + '</a>' : esc(text);
+const mine = key => (data[key] || []).filter(r => r.decade === age);
+const sorted = key => mine(key).sort((a, b) => b.count - a.count);
+const bars = (rows, name) => rows.map(r =>
+  '<div class="row"><span>' + esc(name(r)) + '</span><div class="bar" style="width:' +
+  (r.count / Math.max(1, ...rows.map(x => x.count)) * 100) + '%"></div><span>' + r.count + '件</span></div>').join('');
+const empty = '<p>まだ件数が足りません。</p>';
+
+const views = {
+  voices: () => [age + '代の声', mine('voices').map(v =>
+    '<p class="item">' + link(v.url, v.title) + '<br><small>' + esc(v.age) + '歳の表記 / ' + esc(v.site) + '</small></p>').join('') || empty],
+  acts: () => {
+    const rows = sorted('acts').slice(0, 5);
+    if (!rows.length) return ['今ハマっていること', empty];
+    const first = rows[0].act;
+    const others = [20, 30, 40, 50].map(d => ({ decade: d,
+      count: (data.acts.find(a => a.decade === d && a.act === first) || { count: 0 }).count }));
+    return ['今ハマっていること', bars(rows, r => r.act) + '<h3>世代で比べる：' + esc(first) + '</h3>' +
+      bars(others, r => r.decade + '代')];
+  },
+  themes: () => {
+    const topics = mine('digest').map(t => '<h3>' + esc(t.title) + '</h3><p>' + esc(t.summary) + '</p><p class="note">根拠：' +
+      t.sources.map((s, i) => link(s.url, '記事' + (i + 1))).join(' ') + '</p>').join('');
+    return [age + '代の話題の順位', (bars(sorted('ranking'), r => r.theme) || empty) + topics];
+  },
+  suggest: () => {
+    const rows = mine('acts');
+    const pick = rows.length && rows[new Date().getDate() % rows.length];
+    return ['今日のサジェスト', pick ? '<p>同世代の記事' + pick.count + '件に「' + esc(pick.act) + '」が出てきます。今日少しだけ試してみませんか。</p>' : empty];
+  },
+  about: () => ['選び方と注意', '<p>声は、年齢の表記がある収集記事から無作為に並べ、6時間ごとに入れ替えます。人もAIも選んでいません。1サイトからは1件までで、一部の語を含む見出しは除いています。</p>' +
+    '<p>情報源ははてなブックマーク経由の記事に偏っています。順位と要約はAIの分類によるもので、誤りを含むことがあります。年齢は表記であり、本人のものとは限りません。</p>']
+};
 
 function render() {
-  const d = DATA[age];
-  // 6時間ごとに大見出しを入れ替える（0時・12時台は話題、6時・18時台はサジェスト）
-  const talkFirst = Math.floor(new Date().getHours() / 6) % 2 === 0;
-  const pick = d.hobby[2][0];
-  $('label').textContent = talkFirst ? '同世代の発信で多かった話題' : '今日のサジェスト';
-  $('lead').textContent = talkFirst ? '「' + d.talk[0] + '」' : '「' + pick + '」、今週どうですか';
-  document.querySelector('.lead').dataset.open = talkFirst ? 'talk' : 'suggest';
-  $('sub').textContent = talkFirst ? '今日のサジェスト' : '話題のランキング';
-  document.querySelector('.side .tile+.tile').dataset.open = talkFirst ? 'suggest' : 'talk';
   $('num').textContent = age;
-  $('top').textContent = d.hobby[0][0];
-    const top = ranked()[0];
-  if (talkFirst && top) $('lead').textContent = '「' + top.theme + '」の話';
-  if (talkFirst) $('label').textContent = top ? '集めた' + age + '代の記事で最多' : '同世代の話題（仮）';
+  const voice = mine('voices')[0];
+  $('lead').textContent = voice ? voice.title : 'まだ声がありません';
+  const act = sorted('acts')[0];
+  $('top').textContent = act ? act.act : '集計中';
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.age == age));
 }
 
-const bars = rows => rows.map(([name, v]) =>
-  `<div class="row"><span>${name}</span><div class="bar" style="width:${v}%"></div><span>${v}%</span></div>`).join('');
-
-const views = {
-  suggest: () => ['今日のサジェスト', `<p>${age}代の趣味で3位は「${DATA[age].hobby[2][0]}」です。まず30分だけ試してみませんか。</p>`],
-  rank: () => [age + '代の趣味ランキング', bars(DATA[age].hobby)],
-  compare: () => ['世代で比べる：旅行', bars(Object.keys(DATA).map(k => [k + '代', DATA[k].hobby.find(h => h[0] === '旅行')[1]]))],
-  talk: () => {
-    const rows = ranked();
-    if (!rows.length) return [age + '代の話題（仮）', bars(DATA[age].talk.map((t, i) => [t, [42, 31, 18][i]]))];
-    const total = rows[0].total;
-    const topics = live.digest.filter(t => t.decade === age).map(t =>
-      '<h3>' + esc(t.title) + '</h3><p>' + esc(t.summary) + '</p><details><summary class="note">根拠の記事</summary>' +
-      t.sources.filter(s => /^https?:\/\//.test(s.url)).map(s =>
-        '<p class="note"><a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a></p>').join('') +
-      '</details>').join('');
-    return [age + '代の記事で多かったテーマ',
-      bars(rows.map(r => [r.theme, Math.round(r.count / total * 100)])) +
-      '<p class="note">集めた記事' + total + '件の内訳です。世代全体の割合ではありません。' +
-      (total < 10 ? '件数が少ないため参考程度です。' : '') + '</p>' + topics];
-  }
-};
-
-Object.keys(DATA).forEach(k => {
+[20, 30, 40, 50].forEach(d => {
   const b = document.createElement('button');
-  b.textContent = k + '代';
-  b.dataset.age = k;
-  b.onclick = () => { age = Number(k); render(); };
+  b.textContent = d + '代';
+  b.dataset.age = d;
+  b.onclick = () => { age = d; render(); };
   $('tabs').appendChild(b);
 });
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
   const [title, body] = views[b.dataset.open]();
   $('mtitle').textContent = title;
-  $('mbody').innerHTML = body + (b.dataset.open === 'talk' && ranked().length ? '' : '<p class="note">この数値と内容は仮のものです。</p>');
+  $('mbody').innerHTML = body;
   $('modal').showModal();
 });
 $('modal').onclick = e => { if (e.target === $('modal')) $('modal').close(); };
-render();
 
 fetch(API_URL).then(r => r.json()).then(d => {
-  live = { ranking: d.ranking || [], digest: d.digest || [] };
-  if (live.ranking.length) $('status').textContent = '話題は実データ、趣味は仮';
+  data = d;
+  $('status').textContent = '記事から集計';
   render();
-}).catch(() => { $('status').textContent = '未接続（数値は仮）'; });
+}).catch(() => { $('status').textContent = '読み込めませんでした'; render(); });
 </script>
 </body>
 </html>
