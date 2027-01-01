@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>世代の今</title>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@800&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#eef1f4;--ink:#14213d;--red:#d93a27;--yellow:#f2c230;--teal:#17606f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#10172a;--ink:#eef1f4;color-scheme:dark}}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--paper);color:var(--ink);font-family:"Zen Kaku Gothic New",sans-serif}
+.cover{height:100dvh;min-height:560px;max-width:480px;margin:auto;padding:12px;display:grid;gap:8px;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1.5fr 1fr}
+h1,h2,.big{font-family:"Shippori Mincho B1",serif}
+header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:end;border-bottom:4px solid var(--ink)}
+h1{font-size:2.6rem;line-height:1.2}
+nav{grid-column:1/-1;display:flex;gap:4px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:3px solid var(--red)}
+nav button{flex:1;padding:6px;border-bottom:3px solid transparent}
+nav button[aria-pressed=true]{border-color:var(--red);font-weight:700}
+.tile{text-align:left;padding:14px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;position:relative}
+.lead{grid-column:1/-1;background:var(--red);color:#fff}
+.lead h2{font-size:clamp(1.7rem,8vw,2.4rem);line-height:1.35;position:relative}
+.big{position:absolute;right:-8px;bottom:-34px;font-size:11rem;line-height:1;opacity:.22}
+.rank{background:var(--yellow);color:#14213d;grid-row:4}
+.side{display:grid;gap:8px;grid-row:4}
+.side .tile{color:#fff;background:var(--teal)}
+.side .tile+.tile{background:#14213d}
+.tile h2{font-size:1.2rem;line-height:1.35}
+dialog{width:min(92vw,440px);max-height:80dvh;margin:auto;border:0;border-top:8px solid var(--red);padding:20px;background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgba(10,15,30,.65)}
+dialog h2{margin-bottom:12px}
+.row{display:grid;grid-template-columns:6.5em 1fr 3em;gap:8px;align-items:center;margin:8px 0;font-size:.9rem}
+.bar{height:14px;background:var(--red)}
+.note{font-size:.75rem;opacity:.75;margin:12px 0}
+.close{border:2px solid currentColor;padding:6px 18px}
+</style>
+</head>
+<body>
+<main class="cover">
+  <header><h1>世代の今</h1><small id="status">試作（数値は仮）</small></header>
+  <nav id="tabs" aria-label="世代"></nav>
+  <button class="tile lead" data-open="talk"><small id="label"></small><h2 id="lead"></h2><span>くわしく見る</span><span class="big" id="num" aria-hidden="true"></span></button>
+  <button class="tile rank" data-open="rank"><small>趣味ランキング 1位</small><h2 id="top"></h2><span>順位を見る</span></button>
+  <div class="side">
+    <button class="tile" data-open="compare"><h2>ほかの世代と比べる</h2></button>
+    <button class="tile" data-open="suggest"><h2 id="sub"></h2></button>
+  </div>
+</main>
+<dialog id="modal" aria-labelledby="mtitle"><h2 id="mtitle"></h2><div id="mbody"></div><form method="dialog"><button class="close">閉じる</button></form></dialog>
+<script>
+// すべて見た目確認用の仮データ
+const DATA = {
+  20:{hobby:[['音楽鑑賞',70],['動画鑑賞',66],['ゲーム',55],['旅行',38],['料理',24]],talk:['仕事を続けるか','一人暮らしのお金','休日の予定']},
+  30:{hobby:[['動画鑑賞',64],['音楽鑑賞',58],['旅行',40],['料理',31],['ゲーム',29]],talk:['働き方の見直し','住まい選び','自分の時間']},
+  40:{hobby:[['音楽鑑賞',55],['映画鑑賞',49],['読書',39],['旅行',37],['料理',30]],talk:['これからの仕事','体力づくり','家族との距離']},
+  50:{hobby:[['映画鑑賞',45],['読書',40],['園芸',34],['旅行',32],['散歩',28]],talk:['定年後の準備','健康の管理','学び直し']}
+};
+const API_URL = 'ここにGASのウェブアプリURL';
+let live = { ranking: [], digest: [] };
+const $ = id => document.getElementById(id);
+const ranked = () => live.ranking.filter(r => r.decade === age).sort((a, b) => b.count - a.count);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+let age = 30;
+
+function render() {
+  const d = DATA[age];
+  // 6時間ごとに大見出しを入れ替える（0時・12時台は話題、6時・18時台はサジェスト）
+  const talkFirst = Math.floor(new Date().getHours() / 6) % 2 === 0;
+  const pick = d.hobby[2][0];
+  $('label').textContent = talkFirst ? '同世代の発信で多かった話題' : '今日のサジェスト';
+  $('lead').textContent = talkFirst ? '「' + d.talk[0] + '」' : '「' + pick + '」、今週どうですか';
+  document.querySelector('.lead').dataset.open = talkFirst ? 'talk' : 'suggest';
+  $('sub').textContent = talkFirst ? '今日のサジェスト' : '話題のランキング';
+  document.querySelector('.side .tile+.tile').dataset.open = talkFirst ? 'suggest' : 'talk';
+  $('num').textContent = age;
+  $('top').textContent = d.hobby[0][0];
+    const top = ranked()[0];
+  if (talkFirst && top) $('lead').textContent = '「' + top.theme + '」の話';
+  if (talkFirst) $('label').textContent = top ? '集めた' + age + '代の記事で最多' : '同世代の話題（仮）';
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.age == age));
+}
+
+const bars = rows => rows.map(([name, v]) =>
+  `<div class="row"><span>${name}</span><div class="bar" style="width:${v}%"></div><span>${v}%</span></div>`).join('');
+
+const views = {
+  suggest: () => ['今日のサジェスト', `<p>${age}代の趣味で3位は「${DATA[age].hobby[2][0]}」です。まず30分だけ試してみませんか。</p>`],
+  rank: () => [age + '代の趣味ランキング', bars(DATA[age].hobby)],
+  compare: () => ['世代で比べる：旅行', bars(Object.keys(DATA).map(k => [k + '代', DATA[k].hobby.find(h => h[0] === '旅行')[1]]))],
+  talk: () => {
+    const rows = ranked();
+    if (!rows.length) return [age + '代の話題（仮）', bars(DATA[age].talk.map((t, i) => [t, [42, 31, 18][i]]))];
+    const total = rows[0].total;
+    const topics = live.digest.filter(t => t.decade === age).map(t =>
+      '<h3>' + esc(t.title) + '</h3><p>' + esc(t.summary) + '</p><details><summary class="note">根拠の記事</summary>' +
+      t.sources.filter(s => /^https?:\/\//.test(s.url)).map(s =>
+        '<p class="note"><a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.title) + '</a></p>').join('') +
+      '</details>').join('');
+    return [age + '代の記事で多かったテーマ',
+      bars(rows.map(r => [r.theme, Math.round(r.count / total * 100)])) +
+      '<p class="note">集めた記事' + total + '件の内訳です。世代全体の割合ではありません。' +
+      (total < 10 ? '件数が少ないため参考程度です。' : '') + '</p>' + topics];
+  }
+};
+
+Object.keys(DATA).forEach(k => {
+  const b = document.createElement('button');
+  b.textContent = k + '代';
+  b.dataset.age = k;
+  b.onclick = () => { age = Number(k); render(); };
+  $('tabs').appendChild(b);
+});
+document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
+  const [title, body] = views[b.dataset.open]();
+  $('mtitle').textContent = title;
+  $('mbody').innerHTML = body + (b.dataset.open === 'talk' && ranked().length ? '' : '<p class="note">この数値と内容は仮のものです。</p>');
+  $('modal').showModal();
+});
+$('modal').onclick = e => { if (e.target === $('modal')) $('modal').close(); };
+render();
+
+fetch(API_URL).then(r => r.json()).then(d => {
+  live = { ranking: d.ranking || [], digest: d.digest || [] };
+  if (live.ranking.length) $('status').textContent = '話題は実データ、趣味は仮';
+  render();
+}).catch(() => { $('status').textContent = '未接続（数値は仮）'; });
+</script>
+</body>
+</html>
