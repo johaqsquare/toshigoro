@@ -8,7 +8,8 @@
 :root{--bg:#f7f5f0;--card:#fff;--text:#222;--sub:#777;--accent:#2f6f62;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#151716;--card:#222624;--text:#eee;--sub:#aaa;--accent:#6fc2ae;color-scheme:dark}}
 body{margin:0 auto;max-width:480px;padding:16px;background:var(--bg);color:var(--text);font-family:sans-serif}
-h1{font-size:1.3rem}
+h1{font-size:1.3rem}h2{font-size:1rem}h3{margin:4px 0;font-size:1rem}
+details{margin-top:8px}
 select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--accent);background:var(--card);color:var(--text)}
 nav{display:flex;gap:8px;margin:12px 0}
 nav button{flex:1}
@@ -25,14 +26,17 @@ footer a{color:inherit}
 <label>生まれた年 <select id="year"></select></label>
 <nav id="tabs"></nav>
 <p id="status"></p>
+<h2>この世代の話題</h2>
+<section id="digest"></section>
+<h2>元の声にふれる</h2>
 <main id="list"></main>
 <button id="more">ほかの話を見る</button>
 <footer>
-  <p>動画はYouTube、記事は各サイトへのリンクです。年齢は見出しや紹介文の表記によるもので、正確とは限りません。</p>
+  <p>話題のまとめは記事の見出しと紹介文をもとにAIが作成しており、誤りを含むことがあります。動画はYouTube、記事は各サイトへのリンクです。年齢は見出しや紹介文の表記によるもので、正確とは限りません。</p>
   <p><a href="https://www.youtube.com/t/terms">YouTube利用規約</a> ／ <a href="https://policies.google.com/privacy">Googleプライバシーポリシー</a></p>
 </footer>
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbzjkYk7oG7r4APRQX49iml3VPchFWw741ipkzW7I1XocPt6Ibk4EKFSQx7WFh0djFE4/exec';
+const API_URL = 'ここにGASのウェブアプリURL';
 const DECADES = [20, 30, 40, 50];
 const $ = id => document.getElementById(id);
 const thisYear = new Date().getFullYear();
@@ -70,6 +74,7 @@ async function load(decade) {
   document.querySelectorAll('#tabs button').forEach(b =>
     b.setAttribute('aria-pressed', Number(b.dataset.decade) === decade));
   $('list').replaceChildren();
+  $('digest').replaceChildren();
   $('status').textContent = '読み込み中…';
   try {
     const res = await fetch(API_URL + '?decade=' + decade);
@@ -77,9 +82,48 @@ async function load(decade) {
     if (mine !== request) return;
     $('status').textContent = data.items.length ? '' : 'この世代はまだ集まっていません。';
     data.items.forEach(addCard);
+    showDigest(data.digest || [], decade);
   } catch (e) {
     if (mine === request) $('status').textContent = '読み込めませんでした。';
   }
+}
+
+function el(tag, text) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  return node;
+}
+
+function showDigest(all, decade) {
+  const mine = all.filter(t => t.decade === decade);
+  if (!mine.length) $('digest').append(el('p', 'まだまとめがありません。'));
+  mine.forEach(t => {
+    const card = el('article');
+    card.className = 'card';
+    card.append(el('small', t.theme), el('h3', t.title), el('div', t.summary));
+
+    const src = el('details');
+    src.append(el('summary', 'もとの記事（' + t.sources.length + '件）'));
+    t.sources.filter(s => /^https?:\/\//.test(s.url)).forEach(s => {
+      const a = el('a', s.title);
+      a.href = s.url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      const p = el('p');
+      p.append(a);
+      src.append(p);
+    });
+    card.append(src);
+
+    const others = all.filter(o => o.theme === t.theme && o.decade !== decade);
+    if (others.length) {
+      const cmp = el('details');
+      cmp.append(el('summary', 'ほかの世代の「' + t.theme + '」'));
+      others.forEach(o => cmp.append(el('p', o.decade + '代：' + o.summary)));
+      card.append(cmp);
+    }
+    $('digest').append(card);
+  });
 }
 
 function addCard(item) {
