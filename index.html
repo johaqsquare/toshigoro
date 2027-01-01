@@ -45,6 +45,16 @@ dialog h2{margin-bottom:12px}
 .lead h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
 .lead>span:last-child{margin-top:auto}
 .quote{font-family:"Shippori Mincho B1",serif;font-size:1.25rem;line-height:1.7;margin:12px 0}
+.hero{background:var(--red);color:#fff;padding:18px;margin-bottom:12px}
+.hero b{display:block;font-family:"Shippori Mincho B1",serif;font-size:2.4rem;line-height:1.3}
+.rk{display:flex;gap:12px;align-items:baseline;border-top:2px solid var(--ink);padding:10px 0}
+.rk em{font:800 2.4rem "Shippori Mincho B1",serif;font-style:normal;color:var(--red);min-width:1.4em}
+.rk p{font-size:.85rem;margin-top:4px}.rk a,.said a{color:inherit}
+.cols{display:flex;gap:8px;align-items:flex-end;height:110px;text-align:center;font-size:.75rem;margin:8px 0}
+.cols div{flex:1}.cols i{display:block;background:var(--teal);margin-top:4px}
+.donut{width:160px;aspect-ratio:1;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center}
+.donut span{background:var(--paper);width:100px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;text-align:center}
+.said{border-left:4px solid var(--yellow);padding-left:10px;margin:10px 0;font-size:.9rem}
 </style>
 </head>
 <body>
@@ -65,6 +75,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbzjkYk7oG7r4APRQX49iml3
 let data = { voices: [], acts: [], ranking: [], digest: [] };
 let age = 30;
 let index = 0;
+let turn = 0;
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const link = (url, text) => /^https?:\/\//.test(url) ?
@@ -89,20 +100,36 @@ const views = {
     const rows = sorted('acts').slice(0, 5);
     if (!rows.length) return ['今ハマっていること', empty];
     const first = rows[0].act;
-    const others = [20, 30, 40, 50].map(d => ({ decade: d,
-      count: (data.acts.find(a => a.decade === d && a.act === first) || { count: 0 }).count }));
-    return ['今ハマっていること', bars(rows, r => r.act) + '<h3>世代で比べる：' + esc(first) + '</h3>' +
-      bars(others, r => r.decade + '代')];
+    const others = [20, 30, 40, 50].map(d => ({ d: d,
+      n: (data.acts.find(x => x.decade === d && x.act === first) || { count: 0 }).count }));
+    const max = Math.max(1, ...others.map(o => o.n));
+    return [age + '代が今ハマっていること', rows.map((r, i) =>
+      '<div class="rk"><em>' + (i + 1) + '</em><div><h3>' + esc(r.act) + '</h3><small>' + r.count + '件の声</small>' +
+      (r.sources || []).slice(0, i ? 1 : 3).map(s => '<p>' + link(s.url, s.title) + '</p>').join('') + '</div></div>').join('') +
+      '<h3>ほかの世代の「' + esc(first) + '」</h3><div class="cols">' + others.map(o =>
+      '<div>' + o.n + '件<i style="height:' + (o.n / max * 70 + 2) + 'px"></i>' + o.d + '代</div>').join('') + '</div>'];
   },
   themes: () => {
-    const topics = mine('digest').map(t => '<h3>' + esc(t.title) + '</h3><p>' + esc(t.summary) + '</p><p class="note">根拠：' +
-      t.sources.map((s, i) => link(s.url, '記事' + (i + 1))).join(' ') + '</p>').join('');
-    return [age + '代の話題の順位', (bars(sorted('ranking'), r => r.theme) || empty) + topics];
+    const rows = sorted('ranking');
+    if (!rows.length) return [age + '代の話題', empty];
+    const total = rows[0].total;
+    const colors = ['#d93a27', '#f2c230', '#17606f', '#7b8cb0', '#c9785d', '#8a9a5b'];
+    let from = 0;
+    const slices = rows.map((r, i) => colors[i] + ' ' + from + '% ' + (from += r.count / total * 100) + '%');
+    return [age + '代の話題の順位', '<div class="donut" style="background:conic-gradient(' + slices.join(',') + ')"><span>' +
+      total + '件の声</span></div>' + rows.map((r, i) =>
+      '<div class="rk"><em style="color:' + colors[i] + '">' + (i + 1) + '</em><div><h3>' + esc(r.theme) + ' ' + r.count + '件</h3>' +
+      mine('digest').filter(t => t.theme === r.theme).map(t => '<p><b>' + esc(t.title) + '</b><br>' + esc(t.summary) + '<br>' +
+      t.sources.map((s, n) => link(s.url, '根拠' + (n + 1))).join(' ') + '</p>').join('') + '</div></div>').join('')];
   },
   suggest: () => {
-    const rows = mine('acts');
-    const pick = rows.length && rows[new Date().getDate() % rows.length];
-    return ['今日のサジェスト', pick ? '<p>同世代の記事' + pick.count + '件に「' + esc(pick.act) + '」が出てきます。今日少しだけ試してみませんか。</p>' : empty];
+    const rows = sorted('acts');
+    if (!rows.length) return ['今日のサジェスト', empty];
+    const pick = rows[(new Date().getDate() + turn) % rows.length];
+    return ['今日のサジェスト', '<div class="hero">今日は<b>' + esc(pick.act) + '</b>を少しだけ</div><p>同世代の' + pick.count +
+      '件の声に出てきました。</p>' + (pick.sources || []).map(s =>
+      '<div class="said">' + esc(s.age) + '歳の誰か<br>' + link(s.url, s.title) + '</div>').join('') +
+      '<button class="close" id="other">別の提案</button>'];
   },
   about: () => ['選び方と注意', '<p>年齢の表記がある記事のうち、AIが「書き手本人の体験・気持ち・暮らし」と判定したものだけを使います。ニュース、解説、宣伝、まとめ、他人の話、創作は除きます。その中から無作為に並べ、6時間ごとに入れ替えます。1サイトからは1件までで、一部の語を含む見出しは除いています。</p>' +
     '<p>情報源ははてなブックマーク経由の記事に偏っています。順位と要約はAIの分類によるもので、誤りを含むことがあります。年齢は表記であり、本人のものとは限りません。</p>']
@@ -131,6 +158,8 @@ function show(name) {
   $('mbody').innerHTML = body;
   if (!$('modal').open) $('modal').showModal();
   const next = $('next');
+  const other = $('other');
+  if (other) other.onclick = () => { turn++; show('suggest'); };
   if (next) next.onclick = () => { index++; render(); show('voice'); };
 }
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => show(b.dataset.open));
